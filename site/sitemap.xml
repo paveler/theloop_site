@@ -38,10 +38,14 @@
   </url>
   <url>
     <loc>https://theloopengine.com/blog/</loc>
-    <lastmod>2026-11-11</lastmod>
+    <lastmod>2026-11-15</lastmod>
   </url>
   <url>
     <loc>https://theloopengine.com/blog/stateless-agent-loop/</loc>
     <lastmod>2026-11-11</lastmod>
+  </url>
+  <url>
+    <loc>https://theloopengine.com/blog/on-prem-agent-loop/</loc>
+    <lastmod>2026-11-15</lastmod>
   </url>
 </urlset>

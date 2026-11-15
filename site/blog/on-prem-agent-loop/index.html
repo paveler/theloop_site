@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>An agent loop in a closed network: what breaks, in order — theloop</title>
+<meta name="description" content="What breaks when an AI agent loop moves into a network with no internet: installing from files, private egress without opening SSRF, internal CAs, the silent context-window cut of local models, leaking reasoning, keyless endpoints, and content-free logs, with their limits.">
+<link rel="canonical" href="https://theloopengine.com/blog/on-prem-agent-loop/">
+<meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
+<meta name="author" content="Pavel Ershov">
+<meta name="theme-color" content="#f4f0e6">
+<meta name="color-scheme" content="light">
+
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="theloop">
+<meta property="og:url" content="https://theloopengine.com/blog/on-prem-agent-loop/">
+<meta property="og:title" content="An agent loop in a closed network: what breaks, in order">
+<meta property="og:description" content="Private egress without opening SSRF, the silent context cut of local models, keyless endpoints, and content-free logs, with their limits.">
+<meta property="og:image" content="https://theloopengine.com/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="article:published_time" content="2026-11-15">
+<meta property="article:author" content="Pavel Ershov">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="An agent loop in a closed network: what breaks, in order">
+<meta name="twitter:description" content="Private egress without opening SSRF, the silent context cut of local models, keyless endpoints, and content-free logs, with their limits.">
+<meta name="twitter:image" content="https://theloopengine.com/og.png">
+
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preload" href="/fonts/instrument-serif-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/instrument-serif-400-italic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/ibm-plex-sans-var.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/vs/vs.css">
+<link rel="stylesheet" href="/blog/blog.css">
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "BlogPosting",
+      "@id": "https://theloopengine.com/blog/on-prem-agent-loop/#article",
+      "url": "https://theloopengine.com/blog/on-prem-agent-loop/",
+      "mainEntityOfPage": "https://theloopengine.com/blog/on-prem-agent-loop/",
+      "headline": "An agent loop in a closed network: what breaks, in order",
+      "description": "What breaks when an AI agent loop moves into a network with no internet, and how theloop v1.5.0 handles each step.",
+      "inLanguage": "en",
+      "image": "https://theloopengine.com/og.png",
+      "datePublished": "2026-11-15",
+      "dateModified": "2026-11-15",
+      "author": {
+        "@type": "Person",
+        "name": "Pavel Ershov",
+        "url": "https://github.com/paveler"
+      },
+      "isPartOf": {
+        "@id": "https://theloopengine.com/#website"
+      },
+      "about": {
+        "@id": "https://theloopengine.com/#software"
+      }
+    },
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "theloop",
+          "item": "https://theloopengine.com/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Blog",
+          "item": "https://theloopengine.com/blog/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 3,
+          "name": "An agent loop in a closed network: what breaks, in order",
+          "item": "https://theloopengine.com/blog/on-prem-agent-loop/"
+        }
+      ]
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <a href="/" class="logo" aria-label="theloop home">
+      <span class="ring" aria-hidden="true"></span>
+      <span class="wordmark">theloop</span>
+    </a>
+    <nav class="nav" aria-label="Primary">
+      <a href="/vs/">Compare</a>
+      <a href="/blog/" aria-current="page">Blog</a>
+      <a href="/changelog/">Changelog</a>
+      <a class="opt" href="https://github.com/paveler/theloop/blob/main/SPEC.md">SPEC</a>
+      <a class="pill" href="https://github.com/paveler/theloop">★ Star on GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+
+<section class="wrap hero hero-post" aria-labelledby="hero-title">
+  <ul class="badges" aria-label="Page facts">
+    <li>Field notes</li>
+    <li>10-minute read</li>
+  </ul>
+  <h1 id="hero-title">An agent loop in a <em>closed</em> network: what breaks, in order.</h1>
+  <p class="lead">No internet, an internal model, internal tools, and a security team that wants proof prompts never reach the logs. These are the traps we hit moving an agent loop there, the controls v1.5.0 adds, and the limits that remain.</p>
+  <p class="byline">Pavel Ershov · November 15, 2026</p>
+</section>
+
+<article class="wrap">
+<div class="prose">
+
+<p>We moved theloop, our open-source agent loop, into closed networks, and it exposed four assumptions in its deployment path: the model is a public API, tools live on public HTTPS hosts, the image comes from a registry, and the journal may hold prompts and answers. In a closed network the model runs on a GPU box at <code>10.20.30.40</code>, sometimes over plain HTTP and without a key, and "we don't log customer data" has to be something a security team can test.</p>
+
+<p><a href="/changelog/">v1.5.0</a> is the release that addresses them. These are the traps we found, most of which apply to any agent runtime behind a firewall, in roughly the order an installer hits them, with the limits that remain.</p>
+
+<h2>1. Install: there is no registry</h2>
+
+<ul>
+<li><strong>Ship files, not just an image.</strong> Every release carries <code>docker save</code> tarballs for amd64 and arm64, a Node bundle that runs with <code>node dist/index.js</code>, a CycloneDX SBOM, third-party licenses and <code>SHA256SUMS</code>. The release job rejects native addons and dependency install scripts, so the same bundle runs on supported Linux systems; you supply Node.js 22.9 or newer.</li>
+<li><strong>Non-root, read-only root filesystem.</strong> OpenShift's default restricted policy, and Kubernetes clusters that enforce non-root, can reject root workloads. The image defaults to uid 1000, supports an arbitrary uid with gid 0, and writes nothing outside its journal volume, which must be writable by that identity.</li>
+<li><strong>Secrets come as files.</strong> Every secret variable has a <code>_FILE</code> twin (<code>ENGINE_TOKEN_FILE</code>, <code>*_API_KEY_FILE</code>), and setting both is a startup error rather than a guess about which one wins.</li>
+</ul>
+
+<p>One honest gap: the release workflow can sign the checksums with cosign, but the signing key isn't published yet, so v1.5.0 ships unsigned checksums. Until it is, bring <code>SHA256SUMS</code> into the closed network through a channel you trust.</p>
+
+<h2>2. Egress: opening the private network without opening SSRF</h2>
+
+<p>An agent engine makes outbound requests from URLs in the request: tool endpoints, the callback, image URLs. In the cloud, refusing every private address limits which internal services can be reached that way. In a closed network, everything is a private address: the model, the tools and the callback all live on <code>10.x</code>.</p>
+
+<p>The lazy fix is a flag that allows private ranges. What we did instead:</p>
+
+<ul>
+<li><strong>Name the ranges.</strong> <code>EGRESS_PRIVATE_CIDRS</code> opens only the listed CIDRs, and the host still has to be on the allowlist. Allowlist entries can carry a port (<code>llm.corp.internal:8000</code>); for anything private, give one.</li>
+<li><strong>Keep DNS pinning.</strong> The engine resolves the name itself, filters every answer, and connects only to an accepted address, so a name that later resolves somewhere else doesn't walk through the allowlist. Redirects are still refused.</li>
+<li><strong>Some addresses are never allowed.</strong> Link-local (including the cloud metadata endpoint at <code>169.254.169.254</code>), unspecified and multicast ranges are refused whatever the config says, and a configured range that overlaps them stops the engine at startup.</li>
+<li><strong>Normalize before you compare.</strong> <code>::ffff:169.254.169.254</code>, its hex form <code>::ffff:a9fe:a9fe</code>, NAT64 and 6to4 addresses all embed an IPv4 address. Check the IPv6 string and they pass; normalize first and they're refused like the IPv4 they carry.</li>
+<li><strong>Plain HTTP per host.</strong> <code>EGRESS_HTTP_HOSTS</code> permits <code>http://</code> only for listed hosts that also pass the destination and address checks. Credentials and payloads then travel without encryption or integrity protection; the <code>egress_plaintext</code> warning logged on first use is a reminder, not a safeguard. Prefer TLS.</li>
+<li><strong>Allow by purpose.</strong> Configuring a model server opens its origin for model calls only. It doesn't make that host a valid tool endpoint or callback target.</li>
+</ul>
+
+<p>Two boundaries the engine can't hold for you. The harness supplies tool endpoints and the model supplies arguments, so a tool server that fetches a URL from those arguments needs its own SSRF controls. And <code>EGRESS_PUBLIC_PROVIDERS=0</code> rejects any model entry whose destination is still a built-in public provider host, at validation, including entries in a fallback chain. It catches a misconfigured request early; it is not network isolation, which is still your platform's job.</p>
+
+<h2>3. TLS: the corporate CA, and cipher suites the runtime lacks</h2>
+
+<p>Internal services present certificates from an internal CA. Turning off certificate verification is not an option in theloop. Set <code>NODE_EXTRA_CA_CERTS</code>, before Node starts, to a PEM bundle that contains the corporate CA and any extra CAs from the image you still need, or build a derived image with the CA added through its certificate directory.</p>
+
+<p>A trap specific to some regions: national TLS standards. Some internal services in Russia require GOST cipher suites, and the standard Node.js runtime theloop ships with doesn't provide them; v1.5.0 has no supported configuration for it. Put a GOST-capable proxy on that connection path.</p>
+
+<h2>4. The model: endpoints, gateways, and the key you didn't mean to send</h2>
+
+<p>A local model server, or an internal gateway in front of one, is an <strong>endpoint</strong>: <code>LLM_ENDPOINT_&lt;NAME&gt;_URL</code> plus optional settings for its dialect (OpenAI- or Anthropic-compatible), context window, capabilities and concurrency. A request names it as <code>{ "provider": "endpoint", "endpoint": "local", "model": "qwen3:8b" }</code>. Not every closed network runs open-weight models, though: many run a corporate gateway in front of a cloud provider, or an on-prem installation of the same API. A base URL override per named provider (<code>OPENAI_BASE_URL</code>, <code>ANTHROPIC_BASE_URL</code>…) keeps that provider's behavior and its env key, and still goes through the egress rules.</p>
+
+<p>Three traps here:</p>
+
+<ul>
+<li><strong>The keyless endpoint that sends your key anyway.</strong> Internal model servers often have no authentication, and the obvious implementation, "no key, so don't set one", has a hole: some SDKs fall back to an environment variable when no key is passed. The Anthropic adapter reads <code>ANTHROPIC_API_KEY</code>. On a box that also has a cloud key, a "keyless" request to an internal Anthropic-compatible server would carry that key to it. For Anthropic-kind endpoints the engine passes an explicit placeholder so the SDK never falls back, and its fetch wrapper removes credential headers when no key is configured. Tests run both dialects keyless with Anthropic and OpenAI keys configured and assert that the mock server sees no credential. Keyless still means unauthenticated: keep such servers away from untrusted clients.</li>
+<li><strong>GigaChat has two destinations</strong>, the API and OAuth. An on-prem installation needs both <code>GIGACHAT_BASE_URL</code> and <code>GIGACHAT_OAUTH_URL</code>; setting only one is a startup error rather than a token request sent to the public internet.</li>
+<li><strong>A proxy plus an override is refused at startup.</strong> A provider proxy hides the DNS answers the private-network checks depend on.</li>
+</ul>
+
+<h2>5. The context window cut you won't see</h2>
+
+<p>This is the trap that costs the most, because often nothing fails. A local model server's context is whatever it was started with, and Ollama picks a default by version and available memory that's often far below the model's maximum. Send a longer prompt to Ollama and it can truncate it without returning an API error: the model loses earlier turns and tool results and answers anyway, without them. Its own logs may warn; your users won't see that. vLLM, by contrast, normally rejects a request over its configured limit. Pin the server version and check how yours behaves.</p>
+
+<p>Either way, the engine should trim before the server does:</p>
+
+<ul>
+<li><strong>Set the server's context explicitly</strong>: <code>OLLAMA_CONTEXT_LENGTH</code> or <code>num_ctx</code> for Ollama, <code>--max-model-len</code> for vLLM.</li>
+<li><strong>Tell the engine a smaller number</strong>, about 20% below the server's. The engine estimates tokens by characters, not with the model's tokenizer, so it needs headroom. Without a window set for an endpoint, it logs <code>endpoint_context_default</code> at startup.</li>
+</ul>
+
+<p>It still isn't airtight. The engine trims middle turns only: it keeps the first user message and the last four messages, so one huge pasted document can exceed the server's context on its own. <code>npm run smoke:local</code> checks a live server, including an oversized history the engine has to trim first.</p>
+
+<h2>6. Reasoning and tool calls: "OpenAI-compatible" varies</h2>
+
+<p>Reasoning models can put their thinking inline, as <code>&lt;think&gt;…&lt;/think&gt;</code> inside the answer text. Whether the API returns it separately depends on the model, the API path, the template and the server version. The engine doesn't parse the tags out of the text, on purpose: text streams to the user as it arrives, so by the time a closing tag shows up the thinking has been displayed, and an answer can legitimately contain the string. Check that the exact endpoint theloop calls returns reasoning separately: for vLLM, configure the matching <code>--reasoning-parser</code>; for Ollama, use the reasoning controls its OpenAI-compatible API supports in your version. Otherwise your users read the model's inner monologue.</p>
+
+<p>Replaying reasoning is a separate setting. For OpenAI-kind endpoints the default stores structured reasoning in the history without sending it back, because many local chat templates drop past thinking anyway; set <code>_REASONING_REPLAY</code> to <code>reasoning</code> or <code>reasoning_content</code> if your server expects it. Anthropic-kind endpoints replay reasoning under their signed or unsigned policy.</p>
+
+<p>Tool calling varies too. Our tests construct Ollama-style and vLLM-style streams covering what we had to handle:</p>
+
+<ul>
+<li>a tool call that arrives whole in one chunk instead of as argument deltas;</li>
+<li>usage in the final chunk, or absent, in which case it's estimated and flagged;</li>
+<li>reasoning in a <code>reasoning</code> field on one server and <code>reasoning_content</code> on another.</li>
+</ul>
+
+<p>And a server may ignore <code>tool_choice: none</code>, which the engine uses for steps where tool calls are forbidden, such as the last step of a run. For such a server set <code>LLM_ENDPOINT_&lt;NAME&gt;_TOOL_CHOICE_NONE=0</code>, and the engine omits tools on those steps instead. Use models with native tool calling in your server; vLLM needs <code>--enable-auto-tool-choice</code> and a tool parser.</p>
+
+<h2>7. One GPU, many tenants</h2>
+
+<p>Ollama's parallel capacity depends on the model, available memory and <code>OLLAMA_NUM_PARALLEL</code>; excess requests queue inside Ollama or get an overload error, which from the outside looks like a flaky model. Set the endpoint's concurrency to the server's parallelism, and excess runs wait in the engine's queue instead, where they're visible.</p>
+
+<p>By default, requests to the same configured endpoint share one queue across keys: tenants passing different keys to the same box still share its capacity. (Two endpoint names pointing at one server get two queues.) Waiting counts against the run timeout and the queue timeout, so real overload still ends in <code>provider_queue_timeout</code>, just a clear one. A gateway with per-key limits can switch to per-key queues.</p>
+
+<h2>8. "We don't log content" is harder than a flag</h2>
+
+<p>We already had a switch that kept prompts and answers out of the journal. An audit of where text actually goes showed why it wasn't a guarantee. Content leaks through provider and network error messages that quote the request, a callback receiver's error response, validation errors and exception messages that quote the input, exception stacks (which embed the message and can carry forged frame-like lines), URL paths, tool names the model invented, <code>meta</code> values, and call ids copied from the provider.</p>
+
+<p>So it became a policy with a registry and a test. Every event field is registered as safe, an identifier, or a content class. With <code>LOG_CONTENT=none</code>, excluded content fields are dropped and excluded metadata becomes <code>[omitted]</code>; stacks and provider request ids are dropped, provider tool call ids become <code>c1</code>, <code>c2</code>, and string fields the registry doesn't know are dropped. A canary test plants one string in the system prompt, history, tool arguments and results, provider errors, URLs, exception messages, an undeclared tool name and more, and fails if it shows up in stdout, the memory journal, the disk journal or the error webhook. A harness can also narrow logging per request, for tenants under stricter rules.</p>
+
+<p>The conditions matter as much as the mechanism:</p>
+
+<ul>
+<li><strong>Identifiers are still logged.</strong> Session ids, idempotency keys, <code>meta</code> keys and declared tool, skill, model and endpoint names appear in every mode, so the harness must keep customer content out of them.</li>
+<li><strong>The default is still <code>all</code></strong>, and switching modes doesn't scrub existing journal files.</li>
+<li><strong>It filters the engine's records, not the API.</strong> Run responses, the stream and callbacks still carry content, and run state stays in memory until its retention ends. Shorten retention if that matters.</li>
+</ul>
+
+<p>The old switch is now an alias for this mode, so it removes strictly more than before.</p>
+
+<p>Two more things a security review asks. <strong>Does it call home?</strong> theloop has no telemetry, update checks or license calls. A regression test instruments socket connections and DNS: startup, health, metrics, logs and a refused run produce no outbound activity, and a run against an endpoint serves as the positive control. Outbound traffic comes only from what you configure: model calls, tools, callbacks, the error webhook. <strong>How do we monitor it?</strong> <code>GET /metrics</code> serves Prometheus with its own token, so a scraper never holds the harness credential, and labels are bounded: no tenant, session or tool-name labels, and model names capped at a fixed number of values.</p>
+
+<h2>What's still missing</h2>
+
+<ul>
+<li><strong>No TLS listener.</strong> Terminate TLS at a reverse proxy or ingress in front of the engine. mTLS is a later candidate.</li>
+<li><strong>One instance,</strong> as before. No high availability in v1.</li>
+<li><strong>No encryption of the disk journal at rest.</strong> Use volume encryption.</li>
+<li><strong>No inline <code>&lt;think&gt;</code> parsing</strong> for servers that can't return structured reasoning.</li>
+<li><strong>No signed checksums yet,</strong> as above.</li>
+</ul>
+
+<p>The compose file with Ollama and a Kubernetes example are in <a href="https://github.com/paveler/theloop/tree/v1.5.0/deploy">deploy/</a>; the design, including what we deferred, is in <a href="https://github.com/paveler/theloop/blob/v1.5.0/docs/rfcs/0004-on-prem.md">RFC 0004</a>.</p>
+
+<p>If you've put an LLM stack into a closed network, which of these bit you, and what did I miss? <a href="mailto:pavel@ershov.org">Tell me</a>.</p>
+
+<p class="end">Written with AI assistance and reviewed by the author. theloop behavior refers to v1.5.0; the behavior of Ollama, vLLM and other servers depends on their versions and configuration.</p>
+
+</div>
+</article>
+
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <h2>Less framework.<br><em>More</em> amnesia.</h2>
+    <div class="ctas">
+      <a class="btn btn-accent" href="https://github.com/paveler/theloop">★ Star paveler/theloop</a>
+      <a class="btn btn-outline" href="/blog/">More from the blog →</a>
+    </div>
+    <div class="meta">
+      <p><a href="/">theloop</a> · Apache 2.0 · by <a href="https://github.com/paveler" rel="author">Pavel Ershov</a></p>
+      <nav aria-label="Documents">
+        <a href="https://github.com/paveler/theloop/blob/main/SPEC.md">SPEC.md</a>
+        <a href="https://github.com/paveler/theloop/blob/main/ROADMAP.md">ROADMAP.md</a>
+        <a href="/changelog/">Changelog</a>
+        <a href="/llms.txt">llms.txt</a>
+      </nav>
+    </div>
+  </div>
+</footer>
+</body>
+</html>
