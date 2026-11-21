@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>theloop changelog — v1.5.0: on-prem, local models, no content in logs</title>
+<title>theloop changelog — v1.6.0: messages into a running run</title>
 <meta name="description" content="What changed in theloop, release by release: skills and deferred tools with load_skill and search_tools, Vercel AI SDK 6, the example harness, and the v1.0 contract.">
 <link rel="canonical" href="https://theloopengine.com/changelog/">
 <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
@@ -85,7 +85,7 @@
         "@id": "https://theloopengine.com/#software"
       },
       "datePublished": "2026-10-27",
-      "dateModified": "2026-11-12"
+      "dateModified": "2026-11-22"
     },
     {
       "@type": "BreadcrumbList",
@@ -141,10 +141,38 @@
 
 <section class="wrap" aria-label="Releases">
 
+  <article class="release" id="v1.6.0" aria-labelledby="v160-title">
+    <div class="rail">
+      <h2 id="v160-title">v1.6.0</h2>
+      <a class="tag" href="https://github.com/paveler/theloop/releases/tag/v1.6.0">latest release</a>
+      <time datetime="2026-11-22">2026-11-22</time>
+    </div>
+    <div class="notes">
+      <p>The run inbox. Additive to contract <code>"1"</code>: a harness that never calls the new endpoint sees exactly the same bodies.</p>
+      <div class="featured">
+        <span class="who">new · SPEC §4.11, §10.1</span>
+        <h3>Messages into a running run</h3>
+        <p>A user types a follow-up while the model is still calling tools. A background job finishes while the assistant is answering something else. Until now both meant cancelling the run and starting a new one, and the work in flight was lost.</p>
+        <p>Now the harness posts the message to the run. The engine adds it to the history at the next step boundary, and the model answers it in the same run: one history, one result, one callback. Nothing is interrupted mid-call, and anything the run could not take comes back as <code>pending_messages</code>.</p>
+<pre class="req">POST /runs/run_01J…/messages
+{ <span class="k">"contract_version"</span>: "1",
+  <span class="k">"messages"</span>: [ { <span class="k">"role"</span>: "user", <span class="k">"id"</span>: "msg_812",
+    <span class="k">"content"</span>: [ { <span class="k">"type"</span>: "event", <span class="k">"name"</span>: "job_done", <span class="k">"data"</span>: { <span class="k">"job_id"</span>: "j_1" } } ] } ] }</pre>
+      </div>
+      <h3>Added</h3>
+      <ul>
+        <li><span><strong><code>POST /runs/{id}/messages</code>.</strong> User messages with text or event parts, each with your own <code>id</code>. A repeat is safe, a finished run says so with <code>409 run_finished</code>, and limits per run keep it bounded.</span></li>
+        <li><span><strong>One more step when it fits.</strong> If the model finished its answer while messages were waiting, the run takes another step for them, as long as steps, time and budget allow. A limit's final step reads them before it answers.</span></li>
+        <li><span><strong>Nothing lost.</strong> Every accepted message ends up either in the run's <code>messages</code> or in <code>pending_messages</code>, whatever way the run ends: limit, cancel, timeout, waiting for a tool.</span></li>
+        <li><span><strong>Writes stay honest.</strong> A tool call made after a follow-up carries that message's id as <code>origin_request_id</code>, so "do it again" becomes a new operation, not a repeat of the old one.</span></li>
+        <li><span><strong>Visible everywhere.</strong> SSE <code>message_injected</code> places the message in the feed, reconnects keep its position, and the journal and <code>/metrics</code> count every message.</span></li>
+      </ul>
+    </div>
+  </article>
+
   <article class="release" id="v1.5.0" aria-labelledby="v150-title">
     <div class="rail">
       <h2 id="v150-title">v1.5.0</h2>
-      <a class="tag" href="https://github.com/paveler/theloop/releases/tag/v1.5.0">latest release</a>
       <time datetime="2026-11-12">2026-11-12</time>
     </div>
     <div class="notes">
