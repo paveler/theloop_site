@@ -4,7 +4,7 @@
 
 Key facts:
 
-- HTTP contract version: 1. Latest release: v1.7.0 (2026-12-12), the OpenAI Responses adapter with GPT-6.3 Astra persistent reasoning, audio and video. The implementation is young; expect fixes, not contract changes.
+- HTTP contract version: 1. Latest release: v1.8.0 (2026-12-12), native Gemini Interactions and Claude Messages extensions. The implementation is young; expect fixes, not contract changes.
 - Built for teams that ship assistants to many users: multi-tenant by construction, because there is no tenant state in the engine.
 - Not a framework or SDK you import. Your backend (the "harness") stores history, assistants, tools and operations, and owns approvals and billing. The engine owns the loop, streaming, cancellation, limits and accounting.
 - Write tools are intents: a tool with `effect: "write"` answers `deferred` with an operation id; the mutation happens in your system after approval, never inside a tool call. A prompt-injected model can ask for an action but cannot carry it out, provided your endpoints follow the trust model.
