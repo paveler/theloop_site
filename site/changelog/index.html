@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>theloop changelog — v1.6.0: messages into a running run</title>
-<meta name="description" content="What changed in theloop, release by release: skills and deferred tools with load_skill and search_tools, Vercel AI SDK 6, the example harness, and the v1.0 contract.">
+<title>theloop changelog — v2.0.0: OpenAI Responses and GPT-6.3 Astra</title>
+<meta name="description" content="What changed in theloop, release by release, including Astra persistent reasoning, native audio and video, and the OpenAI Responses adapter.">
 <link rel="canonical" href="https://theloopengine.com/changelog/">
 <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large">
 <meta name="author" content="Pavel Ershov">
@@ -15,13 +15,13 @@
 <meta property="og:site_name" content="theloop">
 <meta property="og:url" content="https://theloopengine.com/changelog/">
 <meta property="og:title" content="theloop changelog">
-<meta property="og:description" content="Skills and deferred tools, Vercel AI SDK 6, and every release since v1.0.">
+<meta property="og:description" content="GPT-6.3 Astra, persistent reasoning, audio and video, and every release since v1.0.">
 <meta property="og:image" content="https://theloopengine.com/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="theloop changelog">
-<meta name="twitter:description" content="Skills and deferred tools, Vercel AI SDK 6, and every release since v1.0.">
+<meta name="twitter:description" content="GPT-6.3 Astra, persistent reasoning, audio and video, and every release since v1.0.">
 <meta name="twitter:image" content="https://theloopengine.com/og.png">
 
 <link rel="icon" href="/favicon.ico" sizes="48x48">
@@ -76,7 +76,7 @@
       "@id": "https://theloopengine.com/changelog/#webpage",
       "url": "https://theloopengine.com/changelog/",
       "name": "theloop changelog",
-      "description": "What changed in theloop, release by release: skills and deferred tools with load_skill and search_tools, Vercel AI SDK 6, the example harness, and the v1.0 contract.",
+      "description": "What changed in theloop, release by release, including Astra persistent reasoning, native audio and video, and the OpenAI Responses adapter.",
       "inLanguage": "en",
       "isPartOf": {
         "@id": "https://theloopengine.com/#website"
@@ -85,7 +85,7 @@
         "@id": "https://theloopengine.com/#software"
       },
       "datePublished": "2026-10-27",
-      "dateModified": "2026-11-22"
+      "dateModified": "2026-12-12"
     },
     {
       "@type": "BreadcrumbList",
@@ -141,10 +141,37 @@
 
 <section class="wrap" aria-label="Releases">
 
+  <article class="release" id="v2.0.0" aria-labelledby="v200-title">
+    <div class="rail">
+      <h2 id="v200-title">v2.0.0</h2>
+      <a class="tag" href="https://github.com/paveler/theloop/releases/tag/v2.0.0">latest release</a>
+      <time datetime="2026-12-12">2026-12-12</time>
+    </div>
+    <div class="notes">
+      <p>The OpenAI Responses release. Opt in per run with <code>llm.openai_responses</code> under contract <code>"1"</code>.</p>
+      <div class="featured">
+        <h3>Give Astra longer to work</h3>
+        <p>GPT-6.3 Astra can work toward one goal for up to 24 hours with persistent reasoning. OpenAI runs each model response in the background. theloop supplies tool results to the same reasoning turn and delivers the final result to your callback.</p>
+        <p>Astra can also listen to recordings and inspect video uploaded to your OpenAI project. Send file IDs as audio or video parts in the request.</p>
+<pre class="req">"llm": {
+  <span class="k">"provider"</span>: "openai",
+  <span class="k">"model"</span>: "gpt-6.3-astra",
+  <span class="k">"openai_responses"</span>: { "persistent": true }
+}</pre>
+      </div>
+      <h3>Added</h3>
+      <ul>
+        <li><span><strong>Native Responses controls.</strong> Stream foreground answers and reasoning summaries, request strict JSON, and select supported processing tiers, cache retention, and compaction.</span></li>
+        <li><span><strong>Hosted tools with their own budget.</strong> Use web search, file search, image generation, and Code Interpreter. The full result can include citations and generated assets.</span></li>
+        <li><span><strong>Usage and continuation.</strong> Usage records include cache-write and processing details. Save authenticated replay data with your assistant messages to carry eligible Responses context into a later run.</span></li>
+      </ul>
+      <p><a href="https://github.com/paveler/theloop/blob/v2.0.0/SPEC.md#97-openai-responses">Read the API options and limits</a>.</p>
+    </div>
+  </article>
+
   <article class="release" id="v1.6.0" aria-labelledby="v160-title">
     <div class="rail">
       <h2 id="v160-title">v1.6.0</h2>
-      <a class="tag" href="https://github.com/paveler/theloop/releases/tag/v1.6.0">latest release</a>
       <time datetime="2026-11-22">2026-11-22</time>
     </div>
     <div class="notes">
